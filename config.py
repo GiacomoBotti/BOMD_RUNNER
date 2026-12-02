@@ -21,6 +21,7 @@ charge = 0
 spin = 0 
 conv_tol = 1e-10				# Convergence for SCF
 backend='pyscf'					# Backend for trajectory energy/ gradient
+use_gpu='False'					# GPU acceleration
 
 # --- OPTIMIZATION PARAMETERS (geomeTRIC)	
 opt_energy = 1e-6

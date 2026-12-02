@@ -47,6 +47,7 @@ charge     = inp.charge
 spin       = inp.spin
 conv_tol   = inp.conv_tol
 backend    = inp.backend
+use_gpu = getattr(inp, "use_gpu", False)
 
 def write_optgeo(opt_geo, mol):
     natm = mol.natm
@@ -95,6 +96,16 @@ def run_optfreq():
 
     mf.conv_tol = conv_tol
 
+    if use_gpu:
+        import cupy as cp
+        import gpu4pyscf
+        mf = mf.to_gpu()
+        print(f"CUDA devices visible: {cp.cuda.runtime.getDeviceCount()}")
+
+
+    print(f"Execution backend: {'GPU' if use_gpu else 'CPU'}")
+    print(f"SCF implementation: {type(mf).__module__}")
+
     # ------------------------------
     # Optimization with Berny (BAD)
     # ------------------------------
@@ -119,14 +130,55 @@ def run_optfreq():
     "convergence_dmax": opt_dmax,
     }
 
-    mol = mf.Gradients().optimizer(solver="geomeTRIC").kernel(conv_params)
-    write_optgeo(xyzfile,mol)
+    #mol = mf.Gradients().optimizer(solver="geomeTRIC").kernel(conv_params)
+    #write_optgeo(xyzfile,mol)
+
+    t_opt = time.perf_counter()
+
+    optimizer = mf.nuc_grad_method().optimizer(solver="geomeTRIC")
+    mol = optimizer.kernel(params=conv_params)
+
+    if not optimizer.converged:
+        raise RuntimeError("Geometry optimization did not converge")
+
+    if use_gpu:
+        cp.cuda.Device().synchronize()
+
+    print(f"Optimization wall time: {time.perf_counter() - t_opt:.2f} s")
+
+    write_optgeo(xyzfile, mol)
 
     # -----------------------
     # Frequencies 
     # -----------------------
-    mf.mol = mol
+    #mf.mol = mol
+    #hess = mf.Hessian().kernel()
+    #freq_res = thermo.harmonic_analysis(mol, hess)
+
+    mf.reset(mol)
+
+    t_scf = time.perf_counter()
+    energy = mf.kernel()
+
+    if not mf.converged:
+        raise RuntimeError("Final SCF did not converge")
+
+    if use_gpu:
+        cp.cuda.Device().synchronize()
+
+    print(f"Final SCF energy: {float(energy):.12f} Eh")
+    print(f"Final SCF wall time: {time.perf_counter() - t_scf:.2f} s")
+
+    t_hess = time.perf_counter()
     hess = mf.Hessian().kernel()
+
+    if use_gpu:
+        cp.cuda.Device().synchronize()
+        if isinstance(hess, cp.ndarray):
+            hess = cp.asnumpy(hess)
+
+    print(f"Hessian wall time: {time.perf_counter() - t_hess:.2f} s")
+
     freq_res = thermo.harmonic_analysis(mol, hess)
 
     print("\nHarmonic frequencies (cm^-1)")
