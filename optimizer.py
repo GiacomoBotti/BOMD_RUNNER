@@ -49,6 +49,9 @@ conv_tol   = inp.conv_tol
 backend    = inp.backend
 use_gpu = getattr(inp, "use_gpu", False)
 
+if not isinstance(use_gpu, bool):
+    raise TypeError("use_gpu must be True or False, without quotes.")
+
 def write_optgeo(opt_geo, mol):
     natm = mol.natm
     symbols = [mol.atom_symbol(i) for i in range(natm)]
