@@ -2,9 +2,9 @@ import re
 import numpy as np
 import config as inp
 from pyscf import gto, scf, dft
-import time
+import time as clock
 
-t0 = time.perf_counter()
+t0 = clock.perf_counter()
 
 AMU2AU = 1822.888486209
 ANG2BOHR = 1.8897261246257702
@@ -39,6 +39,10 @@ charge     = inp.charge
 spin       = inp.spin
 conv_tol   = inp.conv_tol
 backend    = inp.backend
+use_gpu    = getattr(inp, "use_gpu", False)
+
+if not isinstance(use_gpu, bool):
+    raise TypeError("use_gpu must be True or False, without quotes.")
 
 # --- DYNAMICS PARAMETERS
 dt_fs           = inp.dt_fs
@@ -341,18 +345,37 @@ def run_bomd():
         mf.disp = dispersion
     mf.conv_tol = conv_tol
 
+    if backend != "pyscf":
+        raise ValueError(f"Unsupported backend: {backend}")
+
+    if use_gpu:
+        import cupy as cp
+        import gpu4pyscf
+
+        mf = mf.to_gpu()
+        print(f"CUDA devices visible: {cp.cuda.runtime.getDeviceCount()}")
+
+    print(f"Execution backend: {'GPU' if use_gpu else 'CPU'}")
+    print(f"SCF implementation: {type(mf).__module__}")
+    print(f"Number of atoms: {mol.natm}")
+    print(f"Number of electrons: {mol.nelectron}")
+    print(f"Number of AO basis functions: {mol.nao_nr()}")
+
     scanner = mf.nuc_grad_method().as_scanner()
+    evaluation_times = []
 
     def compute_energy_gradient():
-
-        if backend == "pyscf":
-            epot, grad = scanner(mol)
-
-        else:
-            raise ValueError(f"Unsupported backend: {backend}")  
-            exit(1)
-
-        return epot, np.asarray(grad)
+        """Return energy (Eh) and Cartesian gradient (Eh/Bohr) on CPU."""
+        start = clock.perf_counter()
+        epot, grad = scanner(mol)
+        if use_gpu:
+            if isinstance(grad, cp.ndarray):
+                grad = cp.asnumpy(grad)
+            cp.cuda.Device().synchronize()
+        epot = float(epot)
+        grad = np.asarray(grad)
+        evaluation_times.append(clock.perf_counter() - start)
+        return epot, grad
 
     # -----------------------
     # AS preparation
@@ -436,6 +459,7 @@ def run_bomd():
         # -----------------------
         # Velocity Verlet
         # -----------------------
+        propagation_start = clock.perf_counter()
         for step in range(1, nsteps + 1):
             
             lam = switching(step, switching_steps) 
@@ -468,6 +492,21 @@ def run_bomd():
             #print(f"  e_real  = {e_real:.15e}")
             #print(f"  epot    = {epot:.15e}")
             #print(f"  |coord| = {np.linalg.norm(coords):.15e}")
+
+        propagation_time = clock.perf_counter() - propagation_start
+
+    # Exclude the equilibrium and initial force evaluations from step timing.
+    print("\nBOMD timing summary:")
+    print(f"  Equilibrium energy/gradient: {evaluation_times[0]:.6f} s")
+    print(f"  Initial energy/gradient: {evaluation_times[1]:.6f} s")
+    print(f"  Propagation wall time: {propagation_time:.6f} s")
+    print(f"  Propagation steps: {nsteps}")
+    if nsteps > 0:
+        times = np.asarray(evaluation_times[2:])
+        print(f"  Mean energy/gradient time: {times.mean():.6f} s")
+        print(f"  Std energy/gradient time: {times.std():.6f} s")
+        print(f"  Total energy/gradient time: {times.sum():.6f} s")
+        print(f"  Mean propagation step time: {propagation_time/nsteps:.6f} s")
 
     # Preserve the original final velocities and write projected velocities.
     # This operation is performed once, after the last integration step.
@@ -517,5 +556,5 @@ if __name__ == "__main__":
         run_bomd()
 
     finally:
-        elapsed = time.perf_counter() - t0
+        elapsed = clock.perf_counter() - t0
         print(f"\nTotal BOMD wall time: {elapsed:.2f} s", flush=True)
