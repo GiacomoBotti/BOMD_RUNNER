@@ -24,7 +24,6 @@ xyzfile   = inp.xyzfile
 velfile   = inp.velfile
 cnormfile = inp.cnormfile
 hessfile  = inp.hessfile
-reference_velocity = getattr(inp, "reference_velocity", velfile)
 
 # --- OUTPUT FILES
 traj_file  = inp.traj_file
@@ -402,7 +401,7 @@ def run_bomd():
     if inp.harmonic_gen == "cnorm":
        # --- cnorm reading and cleaning
        cnorm, omega2 = read_cnorm(cnormfile)
-       omega2[-NROTRASL:] = 0.0
+       omega2[-NROTRANSL:] = 0.0
        harmonic = {"cnorm": cnorm, "omega2": omega2, "masses_au": mass}
        harmonic_force = harmonic_force_cnorm
        harmonic_energy = harmonic_energy_cnorm
@@ -535,7 +534,7 @@ def run_bomd():
     align_reference(
         eqxyz, hessfile, final_geo,
         masses=mass.reshape(-1) / AMU2AU,
-        velocity_path=reference_velocity,
+        velocity_path=velfile,
     )
 
 if __name__ == "__main__":
