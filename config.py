@@ -2,6 +2,8 @@
 xyzguess = "guess.xyz" 				# Optimizer guess geometry
 xyzfile = "geometry.xyz" 			# Optimizer output/ runner input geometry
 velfile = "velocity.xyz"			# Initial velocity
+# Reference velocities must be in the equilibrium frame.
+reference_velocity = velfile
 eqxyz = "geometry.xyz"     # Equilibrium geometry
 cnormfile = "none"				# Hessian eigenproblem file
 hessfile = "Hessian_flat.out"			# Hessian file

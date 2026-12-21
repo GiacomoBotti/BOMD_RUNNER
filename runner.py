@@ -1,6 +1,7 @@
 import re
 import numpy as np
 import config as inp
+from align_reference import align_reference
 from pyscf import gto, scf, dft
 import time as clock
 
@@ -23,6 +24,7 @@ xyzfile   = inp.xyzfile
 velfile   = inp.velfile
 cnormfile = inp.cnormfile
 hessfile  = inp.hessfile
+reference_velocity = getattr(inp, "reference_velocity", velfile)
 
 # --- OUTPUT FILES
 traj_file  = inp.traj_file
@@ -527,6 +529,14 @@ def run_bomd():
     print(f"  Energy closure: {info['residual']:.3e} Eh")
     print(f"  Unprojected velocities: {final_vel}")
     print(f"  Projected velocities:   {projected_file}")
+
+    # Align the original reference state to the final trajectory frame.
+    print("\nFinal reference-state alignment:")
+    align_reference(
+        eqxyz, hessfile, final_geo,
+        masses=mass.reshape(-1) / AMU2AU,
+        velocity_path=reference_velocity,
+    )
 
 if __name__ == "__main__":
 
