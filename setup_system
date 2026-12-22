@@ -1,0 +1,16 @@
+#!/bin/bash
+
+set -e
+
+SYSTEM="${1:?Usage: setup_system.sh SYSTEM_NAME}"
+: "${RUNNER_ROOT:?RUNNER_ROOT is not defined}"
+
+# --- Create calculation directories
+mkdir -p "$SYSTEM"/{opt,as,bomd}
+
+# --- Copy initial configuration without overwriting existing files
+if [ ! -f "$SYSTEM/opt/config.py" ]; then
+    cp "$RUNNER_ROOT/config.py" "$SYSTEM/opt/config.py"
+fi
+
+echo "Calculation directories prepared: $SYSTEM"
