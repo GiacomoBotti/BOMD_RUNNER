@@ -1,0 +1,51 @@
+#!/bin/bash
+#SBATCH --partition=
+#SBATCH --account=
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --gres=
+#SBATCH --mem=16G
+#SBATCH --time=24:00:00
+#SBATCH --job-name=pyscf_gpu
+#SBATCH --output=gpu_%j.out
+#SBATCH --error=gpu_%j.err
+
+set -e
+
+cd "$SLURM_SUBMIT_DIR"
+
+PROGRAM="${1:?Specify optimizer or runner}"
+: "${RUNNER_ROOT:?RUNNER_ROOT is not defined}"
+
+case "$PROGRAM" in
+    optimizer|runner) ;;
+    *) echo "Unknown program: $PROGRAM"; exit 1 ;;
+esac
+
+source /scratch/group/p.che260276.000/venvs/activate_pyscf_gpu.sh
+
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+export OMP_MAX_ACTIVE_LEVELS=1
+export PYTHONPATH="$RUNNER_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+
+echo "Program: $PROGRAM"
+echo "Node: $(hostname)"
+echo "Working directory: $PWD"
+echo "Repository: $RUNNER_ROOT"
+echo "Git branch: $(git -C "$RUNNER_ROOT" branch --show-current)"
+echo "Git commit: $(git -C "$RUNNER_ROOT" rev-parse HEAD)"
+echo "Git working tree:"
+git -C "$RUNNER_ROOT" status --short
+
+test -f config.py
+
+python -c "import config; print('Configuration:', config.__file__); assert config.use_gpu is True"
+
+nvidia-smi
+
+srun --cpu-bind=cores python -u -m "$PROGRAM"
+
