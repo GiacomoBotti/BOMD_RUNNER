@@ -362,7 +362,11 @@ def run_bomd():
     print(f"Number of electrons: {mol.nelectron}")
     print(f"Number of AO basis functions: {mol.nao_nr()}")
 
-    scanner = mf.nuc_grad_method().as_scanner()
+    #scanner = mf.nuc_grad_method().as_scanner()
+    grad_obj = mf.nuc_grad_method()
+    grad_obj.grid_response = True
+
+    scanner = grad_obj.as_scanner()
     evaluation_times = []
 
     def compute_energy_gradient():
@@ -429,7 +433,7 @@ def run_bomd():
 
     with open(traj_file, "w") as traj, open(force_file, "w") as forces, open(md_file, "w") as md:
 
-        md.write(f"{'Step':>8s}{'Time':>16s}{'Epot (au)':>20s}{'Ekin (au)':>20s}{'Etot (au)':>20s}{'Etot (cm-1)':>20s}\n")
+        md.write(f"{'# Step':>8s}{'Time':>16s}{'Epot (au)':>20s}{'Ekin (au)':>20s}{'Etot (au)':>20s}{'Etot (cm-1)':>20s}\n")
 
         # -----------------------
         # Initial energy and force

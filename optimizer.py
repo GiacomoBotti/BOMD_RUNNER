@@ -138,7 +138,12 @@ def run_optfreq():
 
     t_opt = time.perf_counter()
 
-    optimizer = mf.nuc_grad_method().optimizer(solver="geomeTRIC")
+    #optimizer = mf.nuc_grad_method().optimizer(solver="geomeTRIC")
+    grad_obj = mf.nuc_grad_method()
+    grad_obj.grid_response = True
+
+    optimizer = grad_obj.optimizer(solver="geomeTRIC")
+
     mol = optimizer.kernel(params=conv_params)
 
     if not optimizer.converged:
@@ -173,7 +178,14 @@ def run_optfreq():
     print(f"Final SCF wall time: {time.perf_counter() - t_scf:.2f} s")
 
     t_hess = time.perf_counter()
-    hess = mf.Hessian().kernel()
+    #hess = mf.Hessian().kernel()
+    hess_obj = mf.Hessian()
+    hess_obj.auxbasis_response = 2
+
+    if use_gpu:
+        hess_obj.grid_response = True
+
+    hess = hess_obj.kernel()
 
     if use_gpu:
         cp.cuda.Device().synchronize()

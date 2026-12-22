@@ -20,6 +20,11 @@ charge     = inp.charge
 spin       = inp.spin
 conv_tol   = inp.conv_tol
 
+use_gpu = getattr(inp, "use_gpu", False)
+
+if not isinstance(use_gpu, bool):
+    raise TypeError("use_gpu must be True or False, without quotes.")
+
 
 def iter_xyz_frames(geomfile):
     """
@@ -104,6 +109,21 @@ def write_hessian_block(fh, hess4):
         for j in range(i + 1):
             fh.write(f"{hess_cart[i, j]:20.10E}".replace("E", "D") + "\n")
 
+def compute_hessian(mf):
+    """Compute the Cartesian Hessian and return a NumPy array."""
+
+    hess_obj = mf.Hessian()
+    hess_obj.auxbasis_response = 2
+
+    if use_gpu:
+        hess_obj.grid_response = True
+
+    hess = hess_obj.kernel()
+
+    if use_gpu:
+        hess = hess.get()
+
+    return hess
 
 def run_all():
     use_index = indexfile not in (None, "", "none", "None")
@@ -134,13 +154,25 @@ def run_all():
     if dispersion != "none":
         mf.disp = dispersion
 
+    if use_gpu:
+        import cupy as cp
+        import gpu4pyscf
+
+        mf = mf.to_gpu()
+
+    print(f"Execution backend: {'GPU' if use_gpu else 'CPU'}")
+    print(f"SCF implementation: {type(mf).__module__}")
+
     # Store representative Hessians only when reconstruction is requested.
     representative_hessians = [] if use_index else None
 
     with open(hessfile, "w") as hf:
         print("Computing Hessian for geometry 1")
         mf.kernel()
-        hess = mf.Hessian().kernel()
+        if not mf.converged:
+            raise RuntimeError("SCF did not converge")
+        #hess = mf.Hessian().kernel()
+        hess = compute_hessian(mf)
         if use_index:
             representative_hessians.append(hess)
         else:
@@ -157,7 +189,10 @@ def run_all():
             mol.set_geom_(new_coords, unit="Angstrom")
             mf.reset(mol)
             mf.kernel()
-            hess = mf.Hessian().kernel()
+            if not mf.converged:
+                raise RuntimeError("SCF did not converge")
+            #hess = mf.Hessian().kernel()
+            hess = compute_hessian(mf)
             if use_index:
                 representative_hessians.append(hess)
             else:
