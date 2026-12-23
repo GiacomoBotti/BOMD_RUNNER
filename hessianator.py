@@ -25,6 +25,10 @@ use_gpu = getattr(inp, "use_gpu", False)
 if not isinstance(use_gpu, bool):
     raise TypeError("use_gpu must be True or False, without quotes.")
 
+if use_gpu:
+    import cupy as cp
+    import gpu4pyscf
+
 
 def iter_xyz_frames(geomfile):
     """
@@ -120,8 +124,10 @@ def compute_hessian(mf):
 
     hess = hess_obj.kernel()
 
-    if hasattr(hess, "get"):
-        hess = hess.get()
+    if use_gpu:
+        cp.cuda.Device().synchronize()
+        if isinstance(hess, cp.ndarray):
+            hess = cp.asnumpy(hess)
 
     return hess
 
@@ -155,9 +161,6 @@ def run_all():
         mf.disp = dispersion
 
     if use_gpu:
-        import cupy as cp
-        import gpu4pyscf
-
         mf = mf.to_gpu()
 
     print(f"Execution backend: {'GPU' if use_gpu else 'CPU'}")
