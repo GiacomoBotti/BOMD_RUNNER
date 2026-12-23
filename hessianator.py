@@ -120,7 +120,7 @@ def compute_hessian(mf):
 
     hess = hess_obj.kernel()
 
-    if use_gpu:
+    if hasattr(hess, "get"):
         hess = hess.get()
 
     return hess
